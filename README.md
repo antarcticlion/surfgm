@@ -97,5 +97,29 @@ sudo apt-get install g++-mingw-w64-x86-64
   --lcd-png final_panel.png
 ```
 
+## ダウンロードとインストール
+
+### Windows
+
+GitHub Releases から `SURFGM_R1-<version>-Windows.zip`、またはインストーラ
+`SURFGM_R1-<version>-Setup.exe` をダウンロードしてください。
+インストーラは `%LOCALAPPDATA%\Programs\VST3\SURFGM_R1.vst3` に
+VST3バンドルを配置します（管理者権限不要）。zip 版はこのフォルダを
+VST3検索パス（例: `%LOCALAPPDATA%\Programs\VST3\` や
+`C:\Program Files\Common Files\VST3\`）へコピーしてください。
+
+> **未署名バイナリの警告について**: 本インストーラおよび同梱バイナリには
+> コード署名（Authenticode）が付いていません。そのため Windows の
+> SmartScreen で「Windows によって PC が保護されました」や
+> 「発行元を確認できません」と表示される場合があります。これは署名が
+> ないための警告であり、マルウェア検出ではありません。内容を確認のうえ、
+> 「詳細情報」→「実行」を選択して続行してください。
+
+### Linux
+
+GitHub Releases の `SURFGM_R1-<version>-Linux.tar.gz` を展開し、
+`SURFGM_R1.vst3` を `~/.vst3/`（または `~/.vst3/VST3/`）へコピーしてください。
+
 ## ライセンス
-MIT License（詳細は `LICENSE` を参照）
+GNU General Public License v2.0 以降（GPL-2.0-or-later）。
+詳細は `LICENSE` を参照してください。
