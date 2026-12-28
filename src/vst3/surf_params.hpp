@@ -37,6 +37,18 @@ public:
         SURF_VST3_UID(0x53555246u, 0x494E5350u, 0xB72144A0u, 0x00000001u);
 };
 
+// Separate POD-only query interface for host UIs (bank/patch labels).
+// Kept apart from ISurfInspector so older builds simply fail QI here
+// instead of exposing a shorter vtable.
+class ISurfBankPatchQuery : public FUnknown {
+public:
+    virtual tresult SURF_VST3_API getChannelPresetName(uint8_t ch, char* outBuf, uint32_t cap) const noexcept = 0;
+    virtual void    SURF_VST3_API getChannelBankProgram(uint8_t ch, uint8_t* bankMsb, uint8_t* bankLsb, uint8_t* program) const noexcept = 0;
+
+    static inline constexpr TUID iid =
+        SURF_VST3_UID(0x53555246u, 0x424E4B50u, 0x51A7C3D2u, 0x00000001u);
+};
+
 // ============================================================================
 // Core Automatable Parameter IDs (0 .. kCoreParamCount - 1)
 // ============================================================================

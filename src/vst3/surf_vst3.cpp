@@ -110,7 +110,8 @@ tresult SURF_VST3_API SurfPluginComponent::queryInterface(const TUID _iid, void*
     } else if (uidEqual(_iid, IMidiMapping::iid)) {
         *obj = static_cast<IMidiMapping*>(this);
     } else if (uidEqual(_iid, ISurfInspector::iid)) {
-        *obj = static_cast<ISurfInspector*>(this);
+        *obj = static_cast<ISurfInspector*>(this);    } else if (uidEqual(_iid, ISurfBankPatchQuery::iid)) {
+        *obj = static_cast<ISurfBankPatchQuery*>(this);
     } else {
         return kNoInterface;
     }
@@ -944,6 +945,14 @@ tresult SURF_VST3_API SurfPluginComponent::getChannelPresetName(uint8_t ch, char
 
 void SURF_VST3_API SurfPluginComponent::triggerManualReset(MidiStandard stdMode) noexcept {
     pendingReset_.store(static_cast<int>(stdMode), std::memory_order_release);
+}
+
+void SURF_VST3_API SurfPluginComponent::getChannelBankProgram(uint8_t ch, uint8_t* bankMsb, uint8_t* bankLsb, uint8_t* program) const noexcept {
+    if (!bankMsb || !bankLsb || !program) return;
+    const ChannelState st = pipeline_.engine().channelState(static_cast<uint8_t>(ch & 0x0Fu));
+    *bankMsb = st.bankMsb;
+    *bankLsb = st.bankLsb;
+    *program = st.program;
 }
 
 void SURF_VST3_API SurfPluginComponent::setChannelMuteSolo(uint8_t ch, bool mute, bool solo) noexcept {

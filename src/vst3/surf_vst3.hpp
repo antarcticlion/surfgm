@@ -21,7 +21,8 @@ class SurfPluginComponent final
       public IAudioProcessor,
       public IEditController,
       public IMidiMapping,
-      public ISurfInspector {
+      public ISurfInspector,
+      public ISurfBankPatchQuery {
 public:
     SurfPluginComponent();
     ~SurfPluginComponent();
@@ -89,6 +90,7 @@ public:
     tresult           SURF_VST3_API getChannelPresetName(uint8_t ch, char* outBuf, uint32_t cap) const noexcept override;
     void              SURF_VST3_API triggerManualReset(MidiStandard stdMode) noexcept override;
     void              SURF_VST3_API setChannelMuteSolo(uint8_t ch, bool mute, bool solo) noexcept override;
+    void              SURF_VST3_API getChannelBankProgram(uint8_t ch, uint8_t* bankMsb, uint8_t* bankLsb, uint8_t* program) const noexcept override;
 
 private:
     static constexpr size_t kMaxBlockEvents = 1024;
