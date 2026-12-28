@@ -97,34 +97,33 @@ sudo apt-get install g++-mingw-w64-x86-64
   --lcd-png final_panel.png
 ```
 
-## ダウンロードとインストール
+## 配布について（ソースのみ・各自ビルド）
 
-### Windows
+本プロジェクトは**ビルド済みバイナリ（リリース／インストーラ）を配布しません**。
+ソースコードを公開し、利用者各自の環境でビルドしてもらう形を取ります。
 
-GitHub Releases から `SURFGM_R1-<version>-Windows.7z`、またはインストーラ
-`SURFGM_R1-<version>-Setup.exe` をダウンロードしてください。
-インストーラは `%LOCALAPPDATA%\Programs\VST3\SURFGM_R1.vst3` に
-VST3バンドルを配置します（管理者権限不要）。zip 版はこのフォルダを
-VST3検索パス（例: `%LOCALAPPDATA%\Programs\VST3\` や
-`C:\Program Files\Common Files\VST3\`）へコピーしてください。
+理由: 配布バイナリにはコード署名（Authenticode）が付いていないため、
+Windows の SmartScreen やウイルス対策ソフト（ESET 等）が署名なしの
+汎用インストーラを誤検知して警告・隔離することがあります
+（検出名が出てもマルウェアではありませんが、利用者の手間と混乱を招くため、
+誤検知されやすい配布形態を避けます）。**コードサイニング証明書を取得したら、
+署名済みバイナリのリリースを公開する予定です。**
 
-> **未署名バイナリの警告について**: 本インストーラおよび同梱バイナリには
-> コード署名（Authenticode）が付いていません。そのため Windows の
-> SmartScreen で「Windows によって PC が保護されました」や
-> 「発行元を確認できません」と表示される場合があります。これは署名が
-> ないための警告であり、マルウェア検出ではありません。内容を確認のうえ、
-> 「詳細情報」→「実行」を選択して続行してください。
+### ビルドとインストール
 
-### Linux
+上記「ビルド方法」の手順でビルドし、生成物 `SURFGM_R1.vst3`
+（Windows: `build-win64/SURFGM_R1.vst3`、Linux:
+`build/SURFGM_R1.vst3`）を VST3 検索パスへコピーしてください。
 
-GitHub Releases の `SURFGM_R1-<version>-Linux.7z` を展開し、
-`SURFGM_R1.vst3` を `~/.vst3/`（または `~/.vst3/VST3/`）へコピーしてください。
+* **Windows**: `%LOCALAPPDATA%\Programs\VST3\`、または
+  `C:\Program Files\Common Files\VST3\`
+* **Linux**: `~/.vst3/`
 
-同梱サウンドフォント: 各パッケージには MuseScore_General (Full HQ) を
-`soundfonts/MuseScore_General.sf2` として同梱しています（MIT License。
-同フォルダの `MuseScore_General-LICENSE.txt` を参照）。プラグインは
-起動時にこの同梱フォントを自動で読み込みます。別のフォントを使いたい
-場合は環境変数 `SURFGM_SOUNDFONT` でパスを指定してください。
+サウンドフォントはビルドには同梱されません。上記
+「サウンドフォントの配置」節の探索先に `MuseScore_General.sf2`
+（MuseScore 公式配布や Debian パッケージ等、MIT License）を
+置いてください。別のフォントを使う場合は環境変数
+`SURFGM_SOUNDFONT` でパスを指定できます。
 
 ## ライセンス
 GNU General Public License v2.0 以降（GPL-2.0-or-later）。
