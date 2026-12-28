@@ -37,35 +37,38 @@ constexpr const wchar_t* kSurfWinClass = L"SURFGM_R1_PanelClass";
 constexpr UINT_PTR kTimerId = 101;
 
 LRESULT CALLBACK surfWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    auto* self = reinterpret_cast<SurfPanelController*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    auto* self = reinterpret_cast<SurfPlugView*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (!self) return DefWindowProcW(hwnd, msg, wParam, lParam);
+    auto& panel = self->panel();
 
     switch (msg) {
         case WM_TIMER:
             if (wParam == kTimerId) {
-                self->pollTelemetry();
-                self->render();
+                panel.pollTelemetry();
+                panel.render();
+                self->syncWindowHeight(hwnd);
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
             }
             break;
         case WM_LBUTTONDOWN:
             SetCapture(hwnd);
-            if (self->onMouseDown(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), 1)) {
-                self->render();
+            if (panel.onMouseDown(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), 1)) {
+                panel.render();
+                self->syncWindowHeight(hwnd);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         case WM_MOUSEMOVE:
-            if (self->onMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam))) {
-                self->render();
+            if (panel.onMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam))) {
+                panel.render();
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         case WM_LBUTTONUP:
             ReleaseCapture();
-            if (self->onMouseUp(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), 1)) {
-                self->render();
+            if (panel.onMouseUp(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam), 1)) {
+                panel.render();
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
@@ -73,8 +76,8 @@ LRESULT CALLBACK surfWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
             ScreenToClient(hwnd, &pt);
             float delta = static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / 120.0f;
-            if (self->onMouseWheel(pt.x, pt.y, delta)) {
-                self->render();
+            if (panel.onMouseWheel(pt.x, pt.y, delta)) {
+                panel.render();
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
@@ -84,14 +87,14 @@ LRESULT CALLBACK surfWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             HDC hdc = BeginPaint(hwnd, &ps);
             BITMAPINFO bmi{};
             bmi.bmiHeader.biSize        = sizeof(BITMAPINFOHEADER);
-            bmi.bmiHeader.biWidth       = self->width();
-            bmi.bmiHeader.biHeight      = -self->height(); // top-down DIB
+            bmi.bmiHeader.biWidth       = panel.width();
+            bmi.bmiHeader.biHeight      = -panel.height(); // top-down DIB
             bmi.bmiHeader.biPlanes      = 1;
             bmi.bmiHeader.biBitCount    = 32;
             bmi.bmiHeader.biCompression = BI_RGB;
-            StretchDIBits(hdc, 0, 0, self->width(), self->height(),
-                          0, 0, self->width(), self->height(),
-                          self->pixelsARGB(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+            StretchDIBits(hdc, 0, 0, panel.width(), panel.height(),
+                          0, 0, panel.width(), panel.height(),
+                          panel.pixelsARGB(), &bmi, DIB_RGB_COLORS, SRCCOPY);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -155,6 +158,24 @@ vst3::tresult SURF_VST3_API SurfPlugView::isPlatformTypeSupported(vst3::FIDStrin
     return vst3::kResultFalse;
 #endif
 }
+
+#if defined(_WIN32)
+void SurfPlugView::syncWindowHeight(void* hwndPtr) {
+    const int cur = panel_.height();
+    if (cur == winShownHeight_) return;
+    winShownHeight_ = cur;
+    // Mirror the X11 path: resize our child HWND and ask the host to
+    // resize its container, otherwise the host keeps the old full
+    // height and leftover pixels remain below the shrunk panel.
+    SetWindowPos(static_cast<HWND>(hwndPtr), nullptr, 0, 0,
+                 SurfPanelController::kWidth, cur,
+                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    if (frame_) {
+        vst3::ViewRect vr{0, 0, SurfPanelController::kWidth, cur};
+        frame_->resizeView(this, &vr);
+    }
+}
+#endif
 
 #if defined(SURFGM_ENABLE_X11)
 void SurfPlugView::x11Loop() {
@@ -306,11 +327,12 @@ vst3::tresult SURF_VST3_API SurfPlugView::attached(void* parent, vst3::FIDString
 
     HWND child = CreateWindowExW(0, kSurfWinClass, L"Surface (SURFGM_R1)",
                                  WS_CHILD | WS_VISIBLE,
-                                 0, 0, SurfPanelController::kWidth, SurfPanelController::kHeight,
+                                 0, 0, SurfPanelController::kWidth, panel_.height(),
                                  static_cast<HWND>(parent), nullptr, hInst, nullptr);
     if (!child) return vst3::kInternalError;
     hwnd_ = child;
-    SetWindowLongPtrW(child, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&panel_));
+    SetWindowLongPtrW(child, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+    winShownHeight_ = panel_.height();
     panel_.pollTelemetry();
     panel_.render();
     SetTimer(child, kTimerId, 100, nullptr); // ~10 FPS, same rationale as X11 loop

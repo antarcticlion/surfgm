@@ -1109,8 +1109,12 @@ std::string SurfEngine::activeBankPath() const {
 const char* SurfEngine::channelPresetName(uint8_t ch) const noexcept {
     const ChannelState& c = channels_[ch & 0x0Fu];
     const SoundFontBank* bank = currentAudioBank();
-    if (!bank || !c.resolution.valid()) return "---";
-    return bank->presets[static_cast<size_t>(c.resolution.presetIndex)].name.c_str();
+    // Read presetIndex ONCE and bounds-check: the audio thread updates
+    // resolution during playback (program/bank changes, GS reset), so a
+    // second read could observe a torn/out-of-range index here.
+    const int32_t idx = c.resolution.presetIndex;
+    if (!bank || idx < 0 || static_cast<size_t>(idx) >= bank->presets.size()) return "---";
+    return bank->presets[static_cast<size_t>(idx)].name.c_str();
 }
 
 } // namespace surfgm

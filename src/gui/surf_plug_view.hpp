@@ -34,10 +34,18 @@ public:
     vst3::tresult SURF_VST3_API canResize() override;
     vst3::tresult SURF_VST3_API checkSizeConstraint(vst3::ViewRect* rect) override;
 
+public:
+#if defined(_WIN32)
+    // Win32 window-procedure helpers (HWND passed as void* to keep
+    // windows.h out of this header).
+    SurfPanelController& panel() noexcept { return panel_; }
+    void syncWindowHeight(void* hwnd);
+#endif
 private:
 #if defined(_WIN32)
     void* hwnd_   = nullptr;
     void* parent_ = nullptr;
+    int   winShownHeight_ = SurfPanelController::kHeight;
     void win32Paint() noexcept;
 #elif defined(SURFGM_ENABLE_X11)
     void x11Loop();
