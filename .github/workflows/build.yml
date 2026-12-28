@@ -1,0 +1,46 @@
+name: build
+
+# CI builds for build transparency.
+# Artifacts are UNSIGNED: until a code-signing certificate is obtained,
+# Windows SmartScreen / antivirus (e.g. ESET) may show warnings for them.
+# (Planned: SignPath Foundation signing via a trusted-build workflow.)
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ make libx11-dev
+      - name: Build and test (all phases)
+        run: ./build.sh
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64
+      - name: Cross-build Windows x64 (VST3 + CLI)
+        run: ./build_win.sh
+      - name: Upload workflow artifacts (unsigned)
+        uses: actions/upload-artifact@v4
+        with:
+          name: surfgm-windows-x64-unsigned
+          path: |
+            build-win64/SURFGM_R1.vst3
+            build-win64/surfgm_render.exe
+          retention-days: 30
