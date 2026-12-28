@@ -12,6 +12,8 @@ InstallDir "$LOCALAPPDATA\Programs\VST3\SURFGM_R1.vst3"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
+!define MUI_ICON "icon_hyo.ico"
+!define MUI_UNICON "icon_hyo.ico"
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE"

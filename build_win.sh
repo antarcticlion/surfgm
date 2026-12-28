@@ -41,14 +41,22 @@ CORE_OBJS=(
     "${BUILD_DIR}/surf_panel.o"
 )
 
+# Application icon (packaging/icon_hyo.ico) embedded via windres.
+WINDRES="$(echo "${CXX}" | sed 's/g++/windres/')"
+if ! command -v "${WINDRES}" >/dev/null 2>&1; then
+    WINDRES="x86_64-w64-mingw32-windres"
+fi
+echo "[SURFGM_R1] Compiling icon resource (packaging/surfgm.rc)..."
+"${WINDRES}" -I "${ROOT_DIR}/packaging" "${ROOT_DIR}/packaging/surfgm.rc" -o "${BUILD_DIR}/surfgm_icon.o"
+
 echo "[SURFGM_R1] Building Windows x64 VST3 bundle (SURFGM_R1.vst3)..."
 "${CXX}" -shared ${LDFLAGS} \
-    "${BUILD_DIR}/surf_vst3.o" "${BUILD_DIR}/surf_plug_view.o" "${CORE_OBJS[@]}" \
+    "${BUILD_DIR}/surf_vst3.o" "${BUILD_DIR}/surf_plug_view.o" "${BUILD_DIR}/surfgm_icon.o" "${CORE_OBJS[@]}" \
     -lgdi32 -luser32 -lkernel32 -o "${VST3_BIN_DIR}/SURFGM_R1.vst3"
 
 echo "[SURFGM_R1] Building Windows x64 CLI renderer (surfgm_render.exe)..."
 "${CXX}" ${CXXFLAGS} ${LDFLAGS} \
-    "${ROOT_DIR}/src/cli/surfgm_render.cpp" "${BUILD_DIR}/smf_player.o" "${CORE_OBJS[@]}" \
+    "${ROOT_DIR}/src/cli/surfgm_render.cpp" "${BUILD_DIR}/smf_player.o" "${BUILD_DIR}/surfgm_icon.o" "${CORE_OBJS[@]}" \
     -o "${BUILD_DIR}/surfgm_render.exe"
 
 echo "[SURFGM_R1] Windows x64 build complete:"
