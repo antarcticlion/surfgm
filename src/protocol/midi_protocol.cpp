@@ -218,7 +218,9 @@ void MidiProtocolRouter::handleControlChange(uint8_t ch, uint8_t cc, uint8_t val
             break;
 
         case 74: // Sound Controller 5: Brightness (TVF Cutoff)
-            engine_.setChannelTvfCutoffOffset(ch, ccSignedOffset(val, 90.0f)); // +/-5760 cents
+            // Deepened mapping: +/-9600 cents (was +/-5760) so brightness
+            // sweeps audibly close/open like the hardware TVF.
+            engine_.setChannelTvfCutoffOffset(ch, ccSignedOffset(val, 150.0f)); // +/-9600 cents
             break;
 
         case 75: // Sound Controller 6: Decay Time

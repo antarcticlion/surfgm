@@ -40,7 +40,7 @@ else()
     find_package(X11 REQUIRED)
     target_compile_definitions(SURFGM_R1 PRIVATE SURFGM_ENABLE_X11=1)
     target_include_directories(SURFGM_R1 PRIVATE ${X11_INCLUDE_DIR})
-    target_link_libraries(SURFGM_R1 PRIVATE ${X11_LIBRARIES} dl pthread)
+    target_link_libraries(SURFGM_R1 PRIVATE ${X11_LIBRARIES} Xext dl pthread)
     set_target_properties(SURFGM_R1 PROPERTIES
         PREFIX ""
         SUFFIX ".so"

@@ -327,6 +327,11 @@ private:
     MidiStandard standard_  = MidiStandard::GM;
 
     BankResolver resolver_{};
+    // Cached Standard Kit (SF2 bank 128 prog 0) preset index for per-key
+    // fallback when a resolved drum kit lacks a zone for the played key
+    // (e.g. some SF2 drum presets are silent placeholders).
+    int32_t stdKitPresetIdx_ = -1;
+    uint64_t stdKitGen_ = 0;
     std::array<ChannelState, kNumChannels> channels_{};
     std::array<DrumKeyParams, 128> drumKeys_{};
 

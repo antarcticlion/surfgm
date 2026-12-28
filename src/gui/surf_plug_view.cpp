@@ -12,6 +12,9 @@
 #elif defined(SURFGM_ENABLE_X11)
     #include <X11/Xlib.h>
     #include <X11/Xutil.h>
+    #include <X11/extensions/XShm.h>
+    #include <sys/ipc.h>
+    #include <sys/shm.h>
 #endif
 
 namespace surfgm::gui {
@@ -165,6 +168,7 @@ void SurfPlugView::x11Loop() {
     GC gc            = XCreateGC(dpy, win, 0, nullptr);
 
     // Local XImage pixel buffer (owned and freed safely before XCloseDisplay)
+    const size_t frameBytes = static_cast<size_t>(SurfPanelController::kWidth * SurfPanelController::kHeight) * sizeof(uint32_t);
     std::vector<uint32_t> xbuf(static_cast<size_t>(SurfPanelController::kWidth * SurfPanelController::kHeight), 0);
     XImage* img = XCreateImage(dpy, visual, static_cast<unsigned int>(depth), ZPixmap, 0,
                                reinterpret_cast<char*>(xbuf.data()),
@@ -172,14 +176,67 @@ void SurfPlugView::x11Loop() {
                                static_cast<unsigned int>(SurfPanelController::kHeight),
                                32, 0);
 
+    // MIT-SHM direct transfer when available: avoids copying 2.6 MB/frame
+    // through the X socket (very costly over XWayland/WSLg).
+    XImage* shmImg = nullptr;
+    XShmSegmentInfo shmInfo{};
+    bool useShm = false;
+    if (XShmQueryExtension(dpy)) {
+        shmInfo.shmid = shmget(IPC_PRIVATE, static_cast<int>(frameBytes), IPC_CREAT | 0600);
+        if (shmInfo.shmid >= 0) {
+            shmInfo.shmaddr = static_cast<char*>(shmat(shmInfo.shmid, nullptr, 0));
+            if (shmInfo.shmaddr != reinterpret_cast<char*>(-1)) {
+                shmInfo.readOnly = False;
+                shmImg = XShmCreateImage(dpy, visual, static_cast<unsigned int>(depth), ZPixmap, nullptr, &shmInfo,
+                                         static_cast<unsigned int>(SurfPanelController::kWidth),
+                                         static_cast<unsigned int>(SurfPanelController::kHeight));
+                if (shmImg && XShmAttach(dpy, &shmInfo) == 0) {
+                    useShm = true;
+                } else {
+                    if (shmImg) { XDestroyImage(shmImg); shmImg = nullptr; }
+                    shmdt(shmInfo.shmaddr);
+                    shmInfo.shmaddr = nullptr;
+                }
+            }
+            if (useShm) shmctl(shmInfo.shmid, IPC_RMID, nullptr); // detach frees; segment persists until then
+        }
+    }
+
+    std::vector<uint32_t> prevBuf(xbuf.size(), 0);
+    bool havePrev = false;
+    int shownHeight = SurfPanelController::kHeight;
     auto blit = [&]() {
         panel_.pollTelemetry();
         panel_.render();
+        const int curHeight = panel_.height();
+        if (curHeight != shownHeight) {
+            // CH VIEW toggle changed the panel height: resize our X window
+            // and ask the host to resize its container to match.
+            shownHeight = curHeight;
+            XResizeWindow(dpy, win, static_cast<unsigned int>(SurfPanelController::kWidth),
+                          static_cast<unsigned int>(curHeight));
+            if (frame_) {
+                vst3::ViewRect vr{0, 0, SurfPanelController::kWidth, curHeight};
+                frame_->resizeView(this, &vr);
+            }
+        }
         std::memcpy(xbuf.data(), panel_.pixelsARGB(), xbuf.size() * sizeof(uint32_t));
-        if (img) {
+        if (havePrev && std::memcmp(xbuf.data(), prevBuf.data(), xbuf.size() * sizeof(uint32_t)) == 0) {
+            return; // frame unchanged: skip the 2.6MB XPutImage upload
+        }
+        prevBuf = xbuf;
+        havePrev = true;
+        const size_t uploadBytes = frameBytes * static_cast<size_t>(curHeight) / static_cast<size_t>(SurfPanelController::kHeight);
+        if (useShm && shmImg) {
+            std::memcpy(shmInfo.shmaddr, xbuf.data(), uploadBytes);
+            XShmPutImage(dpy, win, gc, shmImg, 0, 0, 0, 0,
+                         static_cast<unsigned int>(SurfPanelController::kWidth),
+                         static_cast<unsigned int>(curHeight), False);
+            XFlush(dpy);
+        } else if (img) {
             XPutImage(dpy, win, gc, img, 0, 0, 0, 0,
                       static_cast<unsigned int>(SurfPanelController::kWidth),
-                      static_cast<unsigned int>(SurfPanelController::kHeight));
+                      static_cast<unsigned int>(curHeight));
             XFlush(dpy);
         }
     };
@@ -216,9 +273,14 @@ void SurfPlugView::x11Loop() {
         }
         (void)dirty;
         blit();
-        std::this_thread::sleep_for(std::chrono::milliseconds(33)); // ~30 FPS UI refresh
+        std::this_thread::sleep_for(std::chrono::milliseconds(100)); // ~10 FPS UI refresh (panel meters do not need 30 FPS; keeps CPU clear of the audio thread)
     }
 
+    if (useShm && shmImg) {
+        XShmDetach(dpy, &shmInfo);
+        XDestroyImage(shmImg);
+        shmdt(shmInfo.shmaddr);
+    }
     if (img) {
         img->data = nullptr; // xbuf owns memory, prevent XDestroyImage from calling free()
         XDestroyImage(img);
@@ -251,7 +313,7 @@ vst3::tresult SURF_VST3_API SurfPlugView::attached(void* parent, vst3::FIDString
     SetWindowLongPtrW(child, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&panel_));
     panel_.pollTelemetry();
     panel_.render();
-    SetTimer(child, kTimerId, 33, nullptr);
+    SetTimer(child, kTimerId, 100, nullptr); // ~10 FPS, same rationale as X11 loop
     return vst3::kResultOk;
 #elif defined(SURFGM_ENABLE_X11)
     if (running_.load(std::memory_order_acquire)) return vst3::kResultOk;
@@ -331,7 +393,7 @@ vst3::tresult SURF_VST3_API SurfPlugView::getSize(vst3::ViewRect* size) {
     size->left   = 0;
     size->top    = 0;
     size->right  = SurfPanelController::kWidth;
-    size->bottom = SurfPanelController::kHeight;
+    size->bottom = panel_.height();
     return vst3::kResultOk;
 }
 

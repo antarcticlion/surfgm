@@ -36,7 +36,7 @@ CORE_OBJS=(
 echo "[SURFGM_R1] Linking VST3 bundle, CLI renderer, and 6 test suites..."
 "${CXX}" -shared -Wl,--no-undefined \
     "${BUILD_DIR}/surf_vst3.o" "${BUILD_DIR}/surf_plug_view.o" "${BUILD_DIR}/surf_panel.o" "${CORE_OBJS[@]}" \
-    -lX11 -ldl -pthread -o "${VST3_BIN_DIR}/SURFGM_R1.so" &
+    -lX11 -lXext -ldl -pthread -o "${VST3_BIN_DIR}/SURFGM_R1.so" &
 
 "${CXX}" ${CXXFLAGS} "${ROOT_DIR}/src/cli/surfgm_render.cpp" \
     "${BUILD_DIR}/smf_player.o" "${BUILD_DIR}/surf_panel.o" "${CORE_OBJS[@]}" \
@@ -46,7 +46,7 @@ echo "[SURFGM_R1] Linking VST3 bundle, CLI renderer, and 6 test suites..."
 "${CXX}" ${CXXFLAGS} "${ROOT_DIR}/tests/test_protocol.cpp" "${CORE_OBJS[@]}" -o "${BUILD_DIR}/test_protocol" &
 "${CXX}" ${CXXFLAGS} "${ROOT_DIR}/tests/test_dsp.cpp" "${CORE_OBJS[@]}" -o "${BUILD_DIR}/test_dsp" &
 "${CXX}" ${CXXFLAGS} "${ROOT_DIR}/tests/test_vst3_host.cpp" -ldl -o "${BUILD_DIR}/test_vst3_host" &
-"${CXX}" ${CXXFLAGS} -DSURFGM_ENABLE_X11=1 "${ROOT_DIR}/tests/test_gui.cpp" "${BUILD_DIR}/surf_panel.o" -lX11 -ldl -pthread -o "${BUILD_DIR}/test_gui" &
+"${CXX}" ${CXXFLAGS} -DSURFGM_ENABLE_X11=1 "${ROOT_DIR}/tests/test_gui.cpp" "${BUILD_DIR}/surf_panel.o" -lX11 -lXext -ldl -pthread -o "${BUILD_DIR}/test_gui" &
 "${CXX}" ${CXXFLAGS} "${ROOT_DIR}/tests/test_smf_regression.cpp" "${BUILD_DIR}/smf_player.o" "${CORE_OBJS[@]}" -o "${BUILD_DIR}/test_smf_regression" &
 wait
 

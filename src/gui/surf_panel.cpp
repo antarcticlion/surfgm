@@ -236,11 +236,15 @@ Rect SurfPanelController::channelSoloRect(int ch) const noexcept {
 }
 
 Rect SurfPanelController::knobRect(int idx) const noexcept {
-    return { 28 + idx * 116, 534, 96, 74 };
+    return { 28 + idx * 116, 534 + bottomYOffset(), 96, 74 };
 }
 
 Rect SurfPanelController::toggleRect(int idx) const noexcept {
-    return { 508 + idx * 104, 544, 96, 54 };
+    return { 508 + idx * 104, 544 + bottomYOffset(), 96, 54 };
+}
+
+Rect SurfPanelController::channelToggleRect() const noexcept {
+    return { 946, 8, 78, 20 };
 }
 
 // ============================================================================
@@ -347,6 +351,12 @@ vst3::ParamID SurfPanelController::getKnobParamId(int idx) const noexcept {
 bool SurfPanelController::onMouseDown(int x, int y, int button) {
     if (button != 1) return false;
 
+    // 0. Channel-indicator visibility toggle (top-right LED button)
+    if (channelToggleRect().contains(x, y)) {
+        showChannels_ = !showChannels_;
+        return true;
+    }
+
     // 1. Mode Lock buttons (Auto / GM / GS / XG)
     for (int i = 0; i < 4; ++i) {
         if (modeLockRect(i).contains(x, y)) {
@@ -366,7 +376,7 @@ bool SurfPanelController::onMouseDown(int x, int y, int button) {
     }
 
     // 3. 16-Channel strips (Mute / Solo / Select)
-    for (int ch = 0; ch < 16; ++ch) {
+    for (int ch = 0; showChannels_ && ch < 16; ++ch) {
         if (channelMuteRect(ch).contains(x, y)) {
             auto& c = telemetry_.channels[static_cast<size_t>(ch)];
             c.mute = !c.mute;
@@ -456,9 +466,11 @@ void SurfPanelController::blendPixel(int x, int y, uint32_t col, uint8_t alpha) 
     uint32_t& dst = fb_[static_cast<size_t>(y) * kWidth + static_cast<size_t>(x)];
     const int a = alpha;
     const int inv = 255 - a;
-    const uint8_t r = static_cast<uint8_t>(((((col >> 16) & 0xFF) * a) + (((dst >> 16) & 0xFF) * inv)) / 255);
-    const uint8_t g = static_cast<uint8_t>(((((col >> 8)  & 0xFF) * a) + (((dst >> 8)  & 0xFF) * inv)) / 255);
-    const uint8_t b = static_cast<uint8_t>((((col & 0xFF) * a) + ((dst & 0xFF) * inv)) / 255);
+    // Fast divide-by-255: rounded (t + (t>>8) + 128) >> 8 == round(t/255)
+    auto div255 = [](int t) noexcept { return (t + (t >> 8) + 128) >> 8; };
+    const uint8_t r = static_cast<uint8_t>(div255(static_cast<int>((col >> 16) & 0xFF) * a + static_cast<int>((dst >> 16) & 0xFF) * inv));
+    const uint8_t g = static_cast<uint8_t>(div255(static_cast<int>((col >> 8)  & 0xFF) * a + static_cast<int>((dst >> 8)  & 0xFF) * inv));
+    const uint8_t b = static_cast<uint8_t>(div255(static_cast<int>(col & 0xFF) * a + static_cast<int>(dst & 0xFF) * inv));
     dst = rgba(r, g, b);
 }
 
@@ -469,7 +481,7 @@ void SurfPanelController::fillRect(int x, int y, int w, int h, uint32_t col) noe
     const int y1 = std::min(kHeight, y + h);
     for (int py = y0; py < y1; ++py) {
         uint32_t* row = fb_.data() + static_cast<size_t>(py) * kWidth;
-        for (int px = x0; px < x1; ++px) row[px] = col;
+        std::fill(row + x0, row + x1, col);
     }
 }
 
@@ -505,13 +517,16 @@ void SurfPanelController::fillRoundedRect(int x, int y, int w, int h, int r, uin
     fillRect(x + w - r, y + r, r, h - 2 * r, col);
 
     const float rf = static_cast<float>(r);
+    const float outer2 = (rf + 0.5f) * (rf + 0.5f);
+    const float inner2 = (rf - 0.5f) * (rf - 0.5f);
     for (int dy = 0; dy < r; ++dy) {
         for (int dx = 0; dx < r; ++dx) {
             const float fx = rf - static_cast<float>(dx) - 0.5f;
             const float fy = rf - static_cast<float>(dy) - 0.5f;
-            const float dist = std::sqrt(fx * fx + fy * fy);
-            if (dist <= rf + 0.5f) {
-                const uint8_t a = (dist <= rf - 0.5f) ? 255 : static_cast<uint8_t>((rf + 0.5f - dist) * 255.0f);
+            const float d2 = fx * fx + fy * fy;
+            if (d2 <= outer2) {
+                const float dist = (d2 <= inner2) ? 0.0f : std::sqrt(d2);
+                const uint8_t a = (d2 <= inner2) ? 255 : static_cast<uint8_t>((rf + 0.5f - dist) * 255.0f);
                 blendPixel(x + dx, y + dy, col, a);
                 blendPixel(x + w - 1 - dx, y + dy, col, a);
                 blendPixel(x + dx, y + h - 1 - dy, col, a);
@@ -529,11 +544,15 @@ void SurfPanelController::drawRoundedRect(int x, int y, int w, int h, int r, uin
     drawVLine(x, y + r, h - 2 * r, col);
     drawVLine(x + w - 1, y + r, h - 2 * r, col);
     const float rf = static_cast<float>(r);
+    const float lo2 = (rf - 1.5f) * (rf - 1.5f);
+    const float hi2 = (rf + 0.5f) * (rf + 0.5f);
     for (int dy = 0; dy < r; ++dy) {
         for (int dx = 0; dx < r; ++dx) {
             const float fx = rf - static_cast<float>(dx) - 0.5f;
             const float fy = rf - static_cast<float>(dy) - 0.5f;
-            const float diff = std::fabs(std::sqrt(fx * fx + fy * fy) - (rf - 0.5f));
+            const float d2c = fx * fx + fy * fy;
+            if ((rf > 1.5f && d2c < lo2) || d2c > hi2) continue; // outside AA band: no sqrt needed
+            const float diff = std::fabs(std::sqrt(d2c) - (rf - 0.5f));
             if (diff < 1.0f) {
                 const uint8_t a = static_cast<uint8_t>((1.0f - diff) * 255.0f);
                 blendPixel(x + dx, y + dy, col, a);
@@ -550,14 +569,16 @@ void SurfPanelController::fillCircle(float cx, float cy, float radius, uint32_t 
     const int y0 = std::max(0, static_cast<int>(std::floor(cy - radius - 1.0f)));
     const int x1 = std::min(kWidth - 1, static_cast<int>(std::ceil(cx + radius + 1.0f)));
     const int y1 = std::min(kHeight - 1, static_cast<int>(std::ceil(cy + radius + 1.0f)));
+    const float outer2 = (radius + 0.6f) * (radius + 0.6f);
+    const float inner2 = (radius - 0.6f) * (radius - 0.6f);
     for (int py = y0; py <= y1; ++py) {
         for (int px = x0; px <= x1; ++px) {
             const float dx = static_cast<float>(px) + 0.5f - cx;
             const float dy = static_cast<float>(py) + 0.5f - cy;
-            const float d = std::sqrt(dx * dx + dy * dy);
-            if (d <= radius + 0.6f) {
-                const uint8_t a = (d <= radius - 0.6f) ? 255
-                                  : static_cast<uint8_t>(std::clamp((radius + 0.6f - d) / 1.2f, 0.0f, 1.0f) * 255.0f);
+            const float d2 = dx * dx + dy * dy;
+            if (d2 <= outer2) {
+                const uint8_t a = (d2 <= inner2) ? 255
+                                  : static_cast<uint8_t>(std::clamp((radius + 0.6f - std::sqrt(d2)) / 1.2f, 0.0f, 1.0f) * 255.0f);
                 blendPixel(px, py, col, a);
             }
         }
@@ -574,6 +595,9 @@ void SurfPanelController::drawLineAA(float x0, float y0, float x1, float y1, uin
     const int minY = std::max(0, static_cast<int>(std::floor(std::min(y0, y1) - halfT - 1.0f)));
     const int maxY = std::min(kHeight - 1, static_cast<int>(std::ceil(std::max(y0, y1) + halfT + 1.0f)));
 
+    const float outer = halfT + 0.8f;
+    const float outer2 = outer * outer;
+    const float inner2 = (halfT - 0.4f) * (halfT - 0.4f);
     for (int py = minY; py <= maxY; ++py) {
         for (int px = minX; px <= maxX; ++px) {
             const float fx = static_cast<float>(px) + 0.5f - x0;
@@ -581,10 +605,10 @@ void SurfPanelController::drawLineAA(float x0, float y0, float x1, float y1, uin
             const float t = (lenSq > 1.0e-5f) ? std::clamp((fx * dx + fy * dy) / lenSq, 0.0f, 1.0f) : 0.0f;
             const float rx = fx - t * dx;
             const float ry = fy - t * dy;
-            const float d = std::sqrt(rx * rx + ry * ry);
-            if (d <= halfT + 0.8f) {
-                const uint8_t a = (d <= halfT - 0.4f) ? 255
-                                  : static_cast<uint8_t>(std::clamp((halfT + 0.8f - d) / 1.2f, 0.0f, 1.0f) * 255.0f);
+            const float d2 = rx * rx + ry * ry;
+            if (d2 <= outer2) {
+                const uint8_t a = (d2 <= inner2) ? 255
+                                  : static_cast<uint8_t>(std::clamp((outer - std::sqrt(d2)) / 1.2f, 0.0f, 1.0f) * 255.0f);
                 blendPixel(px, py, col, a);
             }
         }
@@ -651,26 +675,33 @@ void SurfPanelController::render() {
 void SurfPanelController::renderFromTelemetry(const PanelTelemetry& tel) {
     telemetry_ = tel;
 
-    // 1. Brushed dark gunmetal chassis background with subtle vertical metallic sheen
-    for (int y = 0; y < kHeight; ++y) {
-        const float t = static_cast<float>(y) / static_cast<float>(kHeight);
-        const uint32_t rowCol = lerpColor(rgba(30, 34, 40), rgba(20, 23, 28), t);
-        drawHLine(0, y, kWidth, rowCol);
-    }
-    // Outer chassis chamfer
-    drawRect(0, 0, kWidth, kHeight, rgba(64, 70, 80));
-    drawRect(1, 1, kWidth - 2, kHeight - 2, rgba(12, 14, 18));
+    // 1. Static chassis layer (gradient + chamfer + screws): built once, then
+    //    restored with a single memcpy per frame instead of full redraw.
+    if (!bgReady_) {
+        for (int y = 0; y < kHeight; ++y) {
+            const float t = static_cast<float>(y) / static_cast<float>(kHeight);
+            const uint32_t rowCol = lerpColor(rgba(30, 34, 40), rgba(20, 23, 28), t);
+            drawHLine(0, y, kWidth, rowCol);
+        }
+        // Outer chassis chamfer
+        drawRect(0, 0, kWidth, kHeight, rgba(64, 70, 80));
+        drawRect(1, 1, kWidth - 2, kHeight - 2, rgba(12, 14, 18));
 
-    // Rack mounting screw holes in 4 corners for desktop/half-rack hardware feel
-    const int screwPos[4][2] = { {10, 10}, {kWidth - 11, 10}, {10, kHeight - 11}, {kWidth - 11, kHeight - 11} };
-    for (auto& sp : screwPos) {
-        fillCircle(static_cast<float>(sp[0]), static_cast<float>(sp[1]), 4.2f, rgba(50, 56, 65));
-        fillCircle(static_cast<float>(sp[0]), static_cast<float>(sp[1]), 2.6f, rgba(16, 18, 22));
+        // Rack mounting screw holes in 4 corners for desktop/half-rack hardware feel
+        const int screwPos[4][2] = { {10, 10}, {kWidth - 11, 10}, {10, kHeight - 11}, {kWidth - 11, kHeight - 11} };
+        for (auto& sp : screwPos) {
+            fillCircle(static_cast<float>(sp[0]), static_cast<float>(sp[1]), 4.2f, rgba(50, 56, 65));
+            fillCircle(static_cast<float>(sp[0]), static_cast<float>(sp[1]), 2.6f, rgba(16, 18, 22));
+        }
+        bgCache_ = fb_;
+        bgReady_ = true;
+    } else {
+        std::memcpy(fb_.data(), bgCache_.data(), fb_.size() * sizeof(uint32_t));
     }
 
     drawHeader(tel);
     drawMainLcd(tel);
-    drawChannelMatrix(tel);
+    if (showChannels_) drawChannelMatrix(tel);
     drawBottomControls(tel);
 }
 
@@ -758,9 +789,20 @@ void SurfPanelController::drawHeader(const PanelTelemetry& tel) noexcept {
     if (tel.master.gainReductionDb < -0.5f) {
         char grBuf[32]{};
         std::snprintf(grBuf, sizeof(grBuf), "GR %.1fdB", tel.master.gainReductionDb);
-        drawText(946, 15, grBuf, rgba(255, 130, 68), 1);
+        drawText(842, 54, grBuf, rgba(255, 130, 68), 1);
     } else {
-        drawText(946, 15, "LIM RDY", rgba(108, 192, 132), 1);
+        drawText(842, 54, "LIM RDY", rgba(108, 192, 132), 1);
+    }
+
+    // Channel-indicator visibility toggle (top-right, LED lit = shown).
+    // Hiding it also shrinks the panel height (see SurfPlugView resize).
+    {
+        const Rect r = channelToggleRect();
+        fillRoundedRect(r.x, r.y, r.w, r.h, 3, rgba(46, 52, 62));
+        drawRoundedRect(r.x, r.y, r.w, r.h, 3, showChannels_ ? accent : rgba(96, 106, 120));
+        fillCircle(static_cast<float>(r.x + 11), static_cast<float>(r.y + 10), 4.5f,
+                   showChannels_ ? accent : rgba(62, 68, 78));
+        drawText(r.x + 21, r.y + 6, "CH VIEW", showChannels_ ? accent : rgba(150, 160, 174), 1);
     }
 }
 
@@ -1135,8 +1177,9 @@ void SurfPanelController::drawToggle(int idx, const char* label, const char* sta
 }
 
 void SurfPanelController::drawBottomControls(const PanelTelemetry& tel) noexcept {
-    fillRoundedRect(16, 524, kWidth - 32, 88, 6, rgba(30, 35, 42));
-    drawRoundedRect(16, 524, kWidth - 32, 88, 6, rgba(64, 72, 84));
+    const int yOff = bottomYOffset();
+    fillRoundedRect(16, 524 + yOff, kWidth - 32, 88, 6, rgba(30, 35, 42));
+    drawRoundedRect(16, 524 + yOff, kWidth - 32, 88, 6, rgba(64, 72, 84));
 
     uint32_t accent = rgba(236, 198, 108);
     if (tel.activeStandard == MidiStandard::GS) accent = rgba(255, 136, 40);
@@ -1160,16 +1203,16 @@ void SurfPanelController::drawBottomControls(const PanelTelemetry& tel) noexcept
 
     // Bottom-right SoundFont badge
     const int rx = 922;
-    drawText(rx, 540, "SOUNDFONT", rgba(134, 144, 158), 1);
+    drawText(rx, 540 + yOff, "SOUNDFONT", rgba(134, 144, 158), 1);
     std::string sfShort = tel.sf2Name;
     if (!tel.sf2Path.empty()) {
         size_t sl = tel.sf2Path.find_last_of("/\\");
         sfShort = (sl != std::string::npos) ? tel.sf2Path.substr(sl + 1) : tel.sf2Path;
     }
     if (sfShort.size() > 16) sfShort.resize(16);
-    drawText(rx, 554, sfShort.c_str(), accent, 1);
-    drawText(rx, 572, "DEFAULT: MSGEN", rgba(118, 128, 142), 1);
-    drawText(rx, 588, "SURFGM_R1 v1.0", rgba(164, 174, 188), 1);
+    drawText(rx, 554 + yOff, sfShort.c_str(), accent, 1);
+    drawText(rx, 572 + yOff, "DEFAULT: MSGEN", rgba(118, 128, 142), 1);
+    drawText(rx, 588 + yOff, "SURFGM_R1 v1.0", rgba(164, 174, 188), 1);
 }
 
 bool SurfPanelController::savePng(const std::string& path) const {

@@ -689,12 +689,40 @@ void SurfEngine::noteOn(uint8_t ch, uint8_t key, uint8_t velocity) noexcept {
                       (standard_ == MidiStandard::XG && (c.bankMsb == 126 || c.bankMsb == 127)) ||
                       (standard_ == MidiStandard::GS && c.bankMsb == 120);
 
+    int matched = 0;
     for (const auto& region : preset.regions) {
         if (key >= region.loKey && key <= region.hiKey &&
             velocity >= region.loVel && velocity <= region.hiVel) {
+            ++matched;
             Voice* v = allocateVoice(ch, key, drum);
             if (v) {
                 startVoice(*v, region, ch, key, velocity);
+            }
+        }
+    }
+
+    // Per-key fallback for drum kits that lack a zone for this key (some
+    // SF2 drum presets are silent placeholders): borrow the Standard Kit
+    // zone for the same key so the part still sounds (and pans) instead of
+    // dropping the note entirely.
+    if (matched == 0 && drum && audioSlot_ &&
+        !(c.resolution.resolvedBank == 128 && c.resolution.resolvedProgram == 0)) {
+        if (stdKitGen_ != audioSlot_->gen) {
+            stdKitGen_ = audioSlot_->gen;
+            auto r = resolver_.resolve(bank, standard_, true, 0, 0, 0);
+            stdKitPresetIdx_ = r.valid() ? r.presetIndex : -1;
+        }
+        if (stdKitPresetIdx_ >= 0 &&
+            stdKitPresetIdx_ != c.resolution.presetIndex) {
+            const Sf2Preset& stdPreset = bank->presets[static_cast<size_t>(stdKitPresetIdx_)];
+            for (const auto& region : stdPreset.regions) {
+                if (key >= region.loKey && key <= region.hiKey &&
+                    velocity >= region.loVel && velocity <= region.hiVel) {
+                    Voice* v = allocateVoice(ch, key, drum);
+                    if (v) {
+                        startVoice(*v, region, ch, key, velocity);
+                    }
+                }
             }
         }
     }
@@ -871,7 +899,12 @@ void SurfEngine::renderBlock(const AudioBusBlock& buses, uint32_t numFrames, boo
         if (dk && dk->pan != -128) {
             chanPan = std::clamp(static_cast<float>(dk->pan) / 64.0f, -1.0f, 1.0f);
         }
-        const float totalPan = std::clamp(r.pan * 2.0f + chanPan, -1.0f, 1.0f);
+        // Channel (CC10) pan acts as the part position: at extremes it must
+        // reach hard L/R even for stereo-linked SF2 regions whose own pans
+        // are +-1 (additive law left the opposite region audible at centre).
+        // At centre the region/kit balance is preserved unchanged.
+        const float regionPan = std::clamp(r.pan * 2.0f, -1.0f, 1.0f);
+        const float totalPan = std::clamp(chanPan + regionPan * (1.0f - std::fabs(chanPan)), -1.0f, 1.0f);
         const float panAngle = (totalPan * 0.5f + 0.5f) * kHalfPi;
         const float panL = std::cos(panAngle);
         const float panR = std::sin(panAngle);

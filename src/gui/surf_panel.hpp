@@ -53,6 +53,8 @@ class SurfPanelController {
 public:
     static constexpr int kWidth  = 1040;
     static constexpr int kHeight = 620;
+    // Height with the 16ch indicator section hidden (bottom controls shift up)
+    static constexpr int kHeightCompact = 370;
 
     SurfPanelController(vst3::ISurfInspector* inspector = nullptr,
                         vst3::IEditController* controller = nullptr);
@@ -77,7 +79,12 @@ public:
     // Access framebuffer (kWidth * kHeight * 4 bytes, BGRA8888 / 0xAARRGGBB uint32)
     const uint32_t* pixelsARGB() const noexcept { return fb_.data(); }
     int width() const noexcept { return kWidth; }
-    int height() const noexcept { return kHeight; }
+    int height() const noexcept { return showChannels_ ? kHeight : kHeightCompact; }
+
+    // 16ch indicator section visibility (header toggle, top-right)
+    bool showChannels() const noexcept { return showChannels_; }
+    void setShowChannels(bool show) noexcept { showChannels_ = show; }
+    Rect channelToggleRect() const noexcept;
 
     int selectedChannel() const noexcept { return selectedChannel_; }
     void setSelectedChannel(int ch) noexcept { selectedChannel_ = std::clamp(ch, 0, 15); }
@@ -133,12 +140,17 @@ private:
     float smoothMasterR_ = 0.0f;
     uint64_t lastResetTotal_ = 0;
 
+    bool showChannels_ = true;
+    int bottomYOffset() const noexcept { return showChannels_ ? 0 : -(kHeight - kHeightCompact); }
+
     int selectedChannel_ = 0;
     int draggingKnob_    = -1;
     int dragStartY_      = 0;
     double dragStartVal_ = 0.0;
 
     std::vector<uint32_t> fb_;
+    std::vector<uint32_t> bgCache_; // static chassis layer, built once
+    bool bgReady_ = false;
 };
 
 // Standalone PNG writer (BGRA/0xAARRGGBB buffer -> standard 24-bit RGB PNG via zlib or raw deflate)
