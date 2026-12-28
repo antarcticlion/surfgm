@@ -351,6 +351,7 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------------
     // Test 4: Interactive Hit-Test Verification (Mute/Solo, Toggles, Knobs, Reset)
     // ------------------------------------------------------------------------
+    panel.setShowChannels(true); // default is collapsed; matrix needed below
     {
         Rect m0 = panel.channelMuteRect(0);
         CHECK(panel.onMouseDown(m0.x + 4, m0.y + 4, 1), "Clicking Ch1 Mute must return true");
@@ -388,8 +389,9 @@ int main(int argc, char** argv) {
     CHECK(view != nullptr, "IEditController::createView('editor') must return SurfPlugView");
     if (view) {
         ViewRect vr{};
-        CHECK(view->getSize(&vr) == kResultOk && vr.getWidth() == 1040 && vr.getHeight() == 620,
-              "IPlugView::getSize must report 1040x620");
+        CHECK(view->getSize(&vr) == kResultOk && vr.getWidth() == 1040 &&
+                  vr.getHeight() == SurfPanelController::kHeightCompact,
+              "IPlugView::getSize must report 1040x370 (CH VIEW collapsed default)");
         CHECK(view->isPlatformTypeSupported(kPlatformTypeX11EmbedWindowID) == kResultTrue,
               "Linux build must support X11EmbedWindowID");
 
