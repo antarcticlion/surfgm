@@ -22,7 +22,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++ make libx11-dev
+          sudo apt-get install -y g++ make libx11-dev libxext-dev
       - name: Build and test (all phases)
         run: ./build.sh
 
