@@ -140,7 +140,7 @@ private:
     float smoothMasterR_ = 0.0f;
     uint64_t lastResetTotal_ = 0;
 
-    bool showChannels_ = true;
+    bool showChannels_ = false; // default: CH VIEW collapsed (compact panel)
     int bottomYOffset() const noexcept { return showChannels_ ? 0 : -(kHeight - kHeightCompact); }
 
     int selectedChannel_ = 0;
