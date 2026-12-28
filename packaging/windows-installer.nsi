@@ -10,6 +10,7 @@ Name "SURFGM_R1"
 OutFile "SURFGM_R1-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\VST3\SURFGM_R1.vst3"
 RequestExecutionLevel user
+SetCompressor /SOLID lzma
 
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME

@@ -101,7 +101,7 @@ sudo apt-get install g++-mingw-w64-x86-64
 
 ### Windows
 
-GitHub Releases から `SURFGM_R1-<version>-Windows.zip`、またはインストーラ
+GitHub Releases から `SURFGM_R1-<version>-Windows.7z`、またはインストーラ
 `SURFGM_R1-<version>-Setup.exe` をダウンロードしてください。
 インストーラは `%LOCALAPPDATA%\Programs\VST3\SURFGM_R1.vst3` に
 VST3バンドルを配置します（管理者権限不要）。zip 版はこのフォルダを
@@ -117,8 +117,14 @@ VST3検索パス（例: `%LOCALAPPDATA%\Programs\VST3\` や
 
 ### Linux
 
-GitHub Releases の `SURFGM_R1-<version>-Linux.tar.gz` を展開し、
+GitHub Releases の `SURFGM_R1-<version>-Linux.7z` を展開し、
 `SURFGM_R1.vst3` を `~/.vst3/`（または `~/.vst3/VST3/`）へコピーしてください。
+
+同梱サウンドフォント: 各パッケージには MuseScore_General (Full HQ) を
+`soundfonts/MuseScore_General.sf2` として同梱しています（MIT License。
+同フォルダの `MuseScore_General-LICENSE.txt` を参照）。プラグインは
+起動時にこの同梱フォントを自動で読み込みます。別のフォントを使いたい
+場合は環境変数 `SURFGM_SOUNDFONT` でパスを指定してください。
 
 ## ライセンス
 GNU General Public License v2.0 以降（GPL-2.0-or-later）。
